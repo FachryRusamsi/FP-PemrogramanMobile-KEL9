@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.skedarfppemob.core.LocationHelper
 import com.example.skedarfppemob.model.Place
 import com.example.skedarfppemob.model.PlaceType
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,8 +33,14 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    private var locationJob: Job? = null
+
     fun startLocationUpdates() {
-        viewModelScope.launch {
+        // ViewModel ini hidup selama Activity, sedangkan RadarScreen keluar-masuk komposisi
+        // (pindah ke Compass/Camera lalu balik). Tanpa guard ini tiap balik ke Radar
+        // menambah satu listener GPS baru yang dobel-dobel.
+        if (locationJob?.isActive == true) return
+        locationJob = viewModelScope.launch {
             locationHelper.getLocationUpdates()
                 .catch { e -> e.printStackTrace() }
                 .collect { location ->

@@ -17,10 +17,10 @@ import com.example.skedarfppemob.features.radar.RadarScreen
 import com.example.skedarfppemob.model.Place
 import com.example.skedarfppemob.ui.theme.SKEDARFPPemobTheme
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
+import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberMultiplePermissionsState
 
 import org.osmdroid.config.Configuration
-import android.content.Context
 
 class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalPermissionsApi::class)
@@ -28,8 +28,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         
         // OSMDroid configuration
-        Configuration.getInstance().userAgentValue = "SKEDARFPPemob/1.0"
-        Configuration.getInstance().load(this, getSharedPreferences("osmdroid", MODE_PRIVATE))
+        // PENTING: load() dulu, baru set userAgent. load() menimpa userAgentValue dengan
+        // package name (com.example.*), dan request tile dengan UA itu ditolak (403) oleh
+        // server tile OpenStreetMap -> peta abu-abu/kosong.
+        val osmConfig = Configuration.getInstance()
+        osmConfig.load(this, getSharedPreferences("osmdroid", MODE_PRIVATE))
+        osmConfig.userAgentValue = "id.ac.its.skedar/1.0 (FP Pemrograman Mobile Kel9)"
         
         enableEdgeToEdge()
         setContent {
@@ -46,7 +50,18 @@ class MainActivity : ComponentActivity() {
                     permissionsState.launchMultiplePermissionRequest()
                 }
 
-                if (permissionsState.allPermissionsGranted) {
+                // Android 12+ mengizinkan user memilih lokasi "Perkiraan" saja (COARSE).
+                // Jangan paksa FINE, cukup salah satu izin lokasi + kamera.
+                val locationGranted = permissionsState.permissions.any {
+                    (it.permission == Manifest.permission.ACCESS_FINE_LOCATION ||
+                        it.permission == Manifest.permission.ACCESS_COARSE_LOCATION) &&
+                        it.status.isGranted
+                }
+                val cameraGranted = permissionsState.permissions.any {
+                    it.permission == Manifest.permission.CAMERA && it.status.isGranted
+                }
+
+                if (locationGranted && cameraGranted) {
                     SkedarApp()
                 } else {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

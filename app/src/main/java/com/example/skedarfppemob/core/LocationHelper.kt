@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.location.Location
 import android.os.Looper
+import android.util.Log
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
@@ -21,26 +22,40 @@ class LocationHelper(private val context: Context) {
 
     @SuppressLint("MissingPermission")
     fun getLocationUpdates(): Flow<Location> = callbackFlow {
+        // Kirim lokasi terakhir yang diketahui dulu supaya peta langsung punya posisi,
+        // tanpa menunggu fix GPS baru (bisa lama, apalagi di dalam ruangan).
+        fusedLocationClient.lastLocation
+            .addOnSuccessListener { last -> if (last != null) trySend(last) }
+            .addOnFailureListener { e -> Log.w(TAG, "lastLocation gagal", e) }
+
         val locationRequest = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 5000L)
             .setMinUpdateIntervalMillis(2000L)
+            .setWaitForAccurateLocation(false)
             .build()
 
         val locationCallback = object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) {
-                for (location in result.locations) {
-                    trySend(location)
-                }
+                result.lastLocation?.let { trySend(it) }
             }
         }
 
-        fusedLocationClient.requestLocationUpdates(
-            locationRequest,
-            locationCallback,
-            Looper.getMainLooper()
-        )
+        try {
+            fusedLocationClient.requestLocationUpdates(
+                locationRequest,
+                locationCallback,
+                Looper.getMainLooper()
+            ).addOnFailureListener { e -> close(e) }
+        } catch (e: SecurityException) {
+            // Izin lokasi dicabut / belum diberikan
+            close(e)
+        }
 
         awaitClose {
             fusedLocationClient.removeLocationUpdates(locationCallback)
         }
+    }
+
+    companion object {
+        private const val TAG = "LocationHelper"
     }
 }
