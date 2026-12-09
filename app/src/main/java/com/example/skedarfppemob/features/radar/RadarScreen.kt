@@ -2,6 +2,7 @@ package com.example.skedarfppemob.features.radar
 
 import android.location.Location
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -12,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -62,7 +64,11 @@ fun RadarScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(Color(0xFF1E1E1E)) // Dark mode aesthetic
+                .background(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color(0xFF1E1E1E), Color(0xFF121212))
+                    )
+                )
         ) {
             LazyColumn(
                 contentPadding = PaddingValues(16.dp),
@@ -70,10 +76,11 @@ fun RadarScreen(
             ) {
                 item {
                     Text(
-                        "Tempat Skena Terdekat",
+                        "Skena Terdekat",
                         color = Color.White,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(bottom = 8.dp)
                     )
                 }
                 items(places) { place ->
@@ -91,36 +98,73 @@ fun RadarScreen(
 @Composable
 fun PlaceCard(place: Place, onCompassClick: () -> Unit, onCameraClick: () -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF2C2C2C))
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onCompassClick),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF252525)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                place.name,
-                color = Color.White,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                place.description,
-                color = Color.Gray,
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = place.name,
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = place.description,
+                        color = Color(0xFFAAAAAA),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+                
+                // Icon label (Cafe / Gigs)
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (place.type == PlaceType.GIGS) Color(0xFFE25B2D) else Color(0xFF4A90E2))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = if (place.type == PlaceType.GIGS) "GIGS" else "COFFEE",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Button(
                     onClick = onCompassClick,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE25B2D)) // Orangeish
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE25B2D)),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Text("Radar")
+                    Text("Cari Arah", fontWeight = FontWeight.Bold)
                 }
                 
                 if (place.type == PlaceType.GIGS) {
                     Button(
                         onClick = onCameraClick,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF5A5A5A))
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF444444)),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Text("Momen")
+                        Text("Abadikan", color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 }
             }
