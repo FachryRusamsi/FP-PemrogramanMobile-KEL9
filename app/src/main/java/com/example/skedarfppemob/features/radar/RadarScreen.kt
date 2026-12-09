@@ -13,6 +13,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddLocationAlt
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -43,6 +46,7 @@ import org.osmdroid.views.overlay.Marker
 fun RadarScreen(
     onNavigateToCompass: (Place) -> Unit,
     onNavigateToCamera: (Place) -> Unit,
+    onNavigateToAddPlace: () -> Unit,
     viewModel: RadarViewModel = viewModel()
 ) {
     val context = LocalContext.current
@@ -79,6 +83,10 @@ fun RadarScreen(
                 currentLocation = currentLocation,
                 places = places,
                 onMapLongClick = { point ->
+                    selectedLatLng = point
+                    showAddBottomSheet = true
+                },
+                onSpillTempatClick = { point ->
                     selectedLatLng = point
                     showAddBottomSheet = true
                 },
@@ -214,6 +222,7 @@ fun OsmMap(
     currentLocation: Location?,
     places: List<Place>,
     onMapLongClick: (GeoPoint) -> Unit,
+    onNavigateToAddPlace: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -314,14 +323,30 @@ fun OsmMap(
             )
         }
 
-        SmallFloatingActionButton(
-            onClick = {
-                currentLocation?.let { mapView.controller.animateTo(GeoPoint(it.latitude, it.longitude), 16.0, 600L) }
-            },
-            containerColor = Color(0xFFE25B2D),
-            modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp)
+        // Kumpulan tombol di pojok kanan bawah peta
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("◎", color = Color.White)
+            // Tombol 1: My Location
+            SmallFloatingActionButton(
+                onClick = {
+                    currentLocation?.let { mapView.controller.animateTo(GeoPoint(it.latitude, it.longitude), 16.0, 600L) }
+                },
+                containerColor = Color(0xFF4A90E2) // Biru
+            ) {
+                Icon(Icons.Default.MyLocation, contentDescription = "Lokasi Saya", tint = Color.White)
+            }
+            
+            // Tombol 2: Spill Tempat
+            ExtendedFloatingActionButton(
+                onClick = onNavigateToAddPlace,
+                containerColor = Color(0xFFE25B2D), // Oranye Skena
+                icon = { Icon(Icons.Default.AddLocationAlt, contentDescription = "Spill Tempat", tint = Color.White) },
+                text = { Text("Spill Tempat", color = Color.White, fontWeight = FontWeight.Bold) }
+            )
         }
     }
 }

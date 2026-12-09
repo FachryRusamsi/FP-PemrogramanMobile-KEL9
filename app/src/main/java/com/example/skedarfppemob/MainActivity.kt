@@ -82,7 +82,7 @@ class MainActivity : ComponentActivity() {
 }
 
 enum class Screen {
-    RADAR, COMPASS, CAMERA
+    RADAR, COMPASS, CAMERA, ADD_PLACE
 }
 
 enum class MainTab { SKENA_HARI_INI, SKENA_TERDEKAT }
@@ -135,6 +135,9 @@ fun SkedarApp() {
                             onNavigateToCamera = { place ->
                                 selectedPlace = place
                                 currentTab = MainTab.SKENA_HARI_INI
+                            },
+                            onNavigateToAddPlace = {
+                                currentScreen = Screen.ADD_PLACE
                             }
                         )
                     }
@@ -150,6 +153,12 @@ fun SkedarApp() {
                     onBack = { currentScreen = Screen.RADAR }
                 )
             }
+        }
+        Screen.ADD_PLACE -> {
+            com.example.skedarfppemob.features.radar.SpillTempatScreen(
+                onBack = { currentScreen = Screen.RADAR },
+                onSaveComplete = { currentScreen = Screen.RADAR }
+            )
         }
         Screen.CAMERA -> {
             currentScreen = Screen.RADAR

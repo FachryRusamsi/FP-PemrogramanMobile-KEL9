@@ -12,6 +12,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FlipCameraAndroid
+import androidx.compose.material.icons.filled.Camera
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -43,9 +46,13 @@ fun SkenaHariIniScreen() {
     var previewView by remember { mutableStateOf<PreviewView?>(null) }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
     
-    var backBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    // Perbaikan: gunakan firstBitmap dan secondBitmap untuk generalisasi
+    var firstBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var finalBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var cameraSelector by remember { mutableStateOf(CameraSelector.DEFAULT_BACK_CAMERA) }
+    
+    // Mode awal (front atau back)
+    var initialCameraSelector by remember { mutableStateOf(CameraSelector.DEFAULT_BACK_CAMERA) }
+    var cameraSelector by remember { mutableStateOf(initialCameraSelector) }
 
     if (hasUploadedToday) {
         // Feed view if already uploaded
@@ -83,7 +90,22 @@ fun SkenaHariIniScreen() {
             // Header
             Row(modifier = Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("skena hari ini.", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp)
-                Text(if (cameraSelector == CameraSelector.DEFAULT_BACK_CAMERA) "Tunjukin POV lo" else "Selfie time!", color = Color.Gray)
+                
+                if (firstBitmap == null) {
+                    // Tombol Flip Kamera
+                    IconButton(onClick = {
+                        initialCameraSelector = if (initialCameraSelector == CameraSelector.DEFAULT_BACK_CAMERA) {
+                            CameraSelector.DEFAULT_FRONT_CAMERA
+                        } else {
+                            CameraSelector.DEFAULT_BACK_CAMERA
+                        }
+                        cameraSelector = initialCameraSelector
+                    }) {
+                        Icon(Icons.Default.FlipCameraAndroid, contentDescription = "Flip Camera", tint = Color.White)
+                    }
+                } else {
+                    Text(if (cameraSelector == CameraSelector.DEFAULT_BACK_CAMERA) "Tunjukin POV lo" else "Selfie time!", color = Color.Gray)
+                }
             }
 
             if (finalBitmap != null) {
@@ -93,7 +115,12 @@ fun SkenaHariIniScreen() {
                 }
                 Row(modifier = Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     Button(
-                        onClick = { finalBitmap = null; backBitmap = null; cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA },
+                        onClick = { 
+                            finalBitmap = null
+                            firstBitmap = null
+                            initialCameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
+                            cameraSelector = initialCameraSelector 
+                        },
                         colors = ButtonDefaults.buttonColors(containerColor = Color.DarkGray)
                     ) { Text("Ulangi") }
                     
@@ -121,28 +148,53 @@ fun SkenaHariIniScreen() {
                 }
 
                 // Capture Button
-                Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                    Button(
-                        onClick = {
-                            val executor = ContextCompat.getMainExecutor(context)
-                            imageCapture?.takePicture(executor, object : ImageCapture.OnImageCapturedCallback() {
-                                override fun onCaptureSuccess(image: ImageProxy) {
-                                    val bitmap = imageProxyToBitmap(image)
-                                    image.close()
+                Box(modifier = Modifier.fillMaxWidth().padding(bottom = 32.dp, top = 16.dp), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = if (firstBitmap == null) "Foto 1 dari 2" else "Foto 2 dari 2",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(bottom = 12.dp)
+                        )
+                        Button(
+                            onClick = {
+                                val executor = ContextCompat.getMainExecutor(context)
+                                imageCapture?.takePicture(executor, object : ImageCapture.OnImageCapturedCallback() {
+                                    override fun onCaptureSuccess(image: ImageProxy) {
+                                        val bitmap = imageProxyToBitmap(image)
+                                        image.close()
 
-                                    if (cameraSelector == CameraSelector.DEFAULT_BACK_CAMERA) {
-                                        backBitmap = bitmap
-                                        cameraSelector = CameraSelector.DEFAULT_FRONT_CAMERA // flip to front
-                                    } else {
-                                        finalBitmap = combineBitmaps(backBitmap!!, bitmap, "SKEDAR")
+                                        if (firstBitmap == null) {
+                                            firstBitmap = bitmap
+                                            // Secara otomatis ganti kamera untuk foto kedua
+                                            cameraSelector = if (initialCameraSelector == CameraSelector.DEFAULT_BACK_CAMERA) {
+                                                CameraSelector.DEFAULT_FRONT_CAMERA
+                                            } else {
+                                                CameraSelector.DEFAULT_BACK_CAMERA
+                                            }
+                                        } else {
+                                            // Posisikan yang diambil PERTAMA sebagai MAIN (fullscreen), KEDUA sebagai PIP (pojok)
+                                            finalBitmap = combineBitmaps(firstBitmap!!, bitmap, "SKEDAR")
+                                        }
                                     }
-                                }
-                            })
-                        },
-                        modifier = Modifier.size(72.dp),
-                        shape = RoundedCornerShape(36.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.White)
-                    ) {}
+                                })
+                            },
+                            modifier = Modifier.size(80.dp),
+                            shape = RoundedCornerShape(40.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE25B2D)),
+                            contentPadding = PaddingValues(0.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(68.dp)
+                                    .clip(RoundedCornerShape(34.dp))
+                                    .background(Color.White)
+                                    .padding(4.dp)
+                            ) {
+                                Icon(Icons.Default.Camera, contentDescription = "Capture", tint = Color.Black, modifier = Modifier.align(Alignment.Center).size(32.dp))
+                            }
+                        }
+                    }
                 }
             }
         }
