@@ -1,12 +1,12 @@
 package com.example.skedarfppemob.features.compass
 
 import android.app.Application
-import android.location.Location
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.skedarfppemob.core.LocationHelper
 import com.example.skedarfppemob.core.MathUtils
 import com.example.skedarfppemob.core.SensorHelper
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,28 +27,36 @@ class CompassViewModel(application: Application) : AndroidViewModel(application)
     private val _bearing = MutableStateFlow(0f)
     val bearing: StateFlow<Float> = _bearing.asStateFlow()
 
+    private var sensorJob: Job? = null
+    private var locationJob: Job? = null
+
     fun startTracking(destLat: Double, destLng: Double) {
-        // Track compass azimuth
-        viewModelScope.launch {
+        // ViewModel ini hidup selama Activity; batalkan tracking tujuan sebelumnya
+        // supaya tidak ada listener sensor/GPS yang dobel.
+        sensorJob?.cancel()
+        locationJob?.cancel()
+        _distance.value = 0f
+
+        sensorJob = viewModelScope.launch {
             sensorHelper.getCompassUpdates()
                 .catch { e -> e.printStackTrace() }
-                .collect { currentAzimuth ->
-                    _azimuth.value = currentAzimuth
-                }
+                .collect { _azimuth.value = it }
         }
-
-        // Track location to update distance and bearing
-        viewModelScope.launch {
+        locationJob = viewModelScope.launch {
             locationHelper.getLocationUpdates()
                 .catch { e -> e.printStackTrace() }
                 .collect { location ->
                     val (dist, bear) = MathUtils.calculateDistanceAndBearing(
-                        location.latitude, location.longitude,
-                        destLat, destLng
+                        location.latitude, location.longitude, destLat, destLng
                     )
                     _distance.value = dist
                     _bearing.value = bear
                 }
         }
+    }
+
+    fun stopTracking() {
+        sensorJob?.cancel()
+        locationJob?.cancel()
     }
 }

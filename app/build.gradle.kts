@@ -1,7 +1,16 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+// API key opsional dibaca dari local.properties (file ini tidak di-commit).
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+fun localKey(name: String): String = (localProps.getProperty(name) ?: "").trim()
 
 android {
     namespace = "com.example.skedarfppemob"
@@ -17,6 +26,9 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField("String", "GOOGLE_PLACES_API_KEY", "\"${localKey("GOOGLE_PLACES_API_KEY")}\"")
+        buildConfigField("String", "TICKETMASTER_API_KEY", "\"${localKey("TICKETMASTER_API_KEY")}\"")
     }
 
     buildTypes {
@@ -32,6 +44,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     packaging {
         jniLibs {
@@ -76,6 +89,9 @@ dependencies {
     
     // OSMDroid Maps
     implementation("org.osmdroid:osmdroid-android:6.1.18")
+
+    // Coil — memuat foto cafe (Google Places) & poster acara (Ticketmaster)
+    implementation("io.coil-kt:coil-compose:2.7.0")
     
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
