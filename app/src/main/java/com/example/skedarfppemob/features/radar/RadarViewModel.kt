@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 class RadarViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -47,5 +48,17 @@ class RadarViewModel(application: Application) : AndroidViewModel(application) {
                     _currentLocation.value = location
                 }
         }
+    }
+
+    fun addPlace(name: String, description: String, type: PlaceType, lat: Double, lng: Double) {
+        val newPlace = Place(
+            id = UUID.randomUUID().toString(),
+            name = name,
+            description = description,
+            latitude = lat,
+            longitude = lng,
+            type = type
+        )
+        _places.value = _places.value + newPlace
     }
 }

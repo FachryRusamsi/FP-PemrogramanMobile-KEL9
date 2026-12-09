@@ -1,5 +1,6 @@
 package com.example.skedarfppemob.features.radar
 
+import android.R
 import android.location.Location
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,14 +28,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.skedarfppemob.model.Place
 import com.example.skedarfppemob.model.PlaceType
+import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
 import org.osmdroid.util.MapTileIndex
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.CopyrightOverlay
+import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RadarScreen(
     onNavigateToCompass: (Place) -> Unit,
@@ -45,8 +49,27 @@ fun RadarScreen(
     val currentLocation by viewModel.currentLocation.collectAsStateWithLifecycle()
     val places by viewModel.places.collectAsStateWithLifecycle()
 
+    var showAddBottomSheet by remember { mutableStateOf(false) }
+    var selectedLatLng by remember { mutableStateOf<GeoPoint?>(null) }
+
     LaunchedEffect(Unit) {
         viewModel.startLocationUpdates()
+    }
+
+    if (showAddBottomSheet && selectedLatLng != null) {
+        ModalBottomSheet(
+            onDismissRequest = { showAddBottomSheet = false },
+            containerColor = Color(0xFF1E1E1E)
+        ) {
+            AddPlaceForm(
+                latLng = selectedLatLng!!,
+                onSave = { name, desc, type ->
+                    viewModel.addPlace(name, desc, type, selectedLatLng!!.latitude, selectedLatLng!!.longitude)
+                    showAddBottomSheet = false
+                },
+                onCancel = { showAddBottomSheet = false }
+            )
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -55,6 +78,10 @@ fun RadarScreen(
             OsmMap(
                 currentLocation = currentLocation,
                 places = places,
+                onMapLongClick = { point ->
+                    selectedLatLng = point
+                    showAddBottomSheet = true
+                },
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -172,37 +199,21 @@ fun PlaceCard(place: Place, onCompassClick: () -> Unit, onCameraClick: () -> Uni
     }
 }
 
-// Tile Esri World Street Map: gratis & tanpa API key.
-// (CARTO sejak Sep 2026 wajib API key, server OSM sering 403 untuk app Android.)
-// Format URL Esri = .../tile/{z}/{y}/{x}  (y dulu, baru x) -> override getTileURLString.
 private val ESRI_STREET = object : OnlineTileSourceBase(
     "EsriWorldStreetMap",
     0, 19, 256, ".png",
     arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/"),
-    "Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors"
+    "Tiles © Esri"
 ) {
     override fun getTileURLString(pMapTileIndex: Long): String =
-        baseUrl +
-            MapTileIndex.getZoom(pMapTileIndex) + "/" +
-            MapTileIndex.getY(pMapTileIndex) + "/" +
-            MapTileIndex.getX(pMapTileIndex)
+        baseUrl + MapTileIndex.getZoom(pMapTileIndex) + "/" + MapTileIndex.getY(pMapTileIndex) + "/" + MapTileIndex.getX(pMapTileIndex)
 }
 
-/**
- * Peta OSMDroid yang dibungkus untuk Compose.
- *
- * Perbaikan dibanding versi sebelumnya:
- * - MapView dibuat sekali (remember) dan diikat ke lifecycle (onResume/onPause/onDetach),
- *   jadi tile tetap dimuat setelah balik dari layar lain dan tidak bocor memori.
- * - Marker tempat dibuat sekali; marker "posisi saya" hanya dipindah, tidak dibuat ulang.
- * - Kamera hanya auto-center di fix GPS pertama, jadi user bisa geser/zoom peta tanpa
- *   ditarik balik tiap 2-5 detik. Tombol "Lokasiku" untuk kembali ke posisi sendiri.
- * - Sebelum GPS dapat fix, peta mulai di area tempat-tempat (bukan di koordinat 0,0 / laut).
- */
 @Composable
 fun OsmMap(
     currentLocation: Location?,
     places: List<Place>,
+    onMapLongClick: (GeoPoint) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -217,14 +228,11 @@ fun OsmMap(
             minZoomLevel = 3.0
             maxZoomLevel = 19.0
             controller.setZoom(15.0)
-            val start = places.firstOrNull()
-                ?.let { GeoPoint(it.latitude, it.longitude) }
-                ?: GeoPoint(-7.2820, 112.7950) // fallback: ITS Surabaya
+            val start = places.firstOrNull()?.let { GeoPoint(it.latitude, it.longitude) } ?: GeoPoint(-7.2820, 112.7950)
             controller.setCenter(start)
         }
     }
 
-    // Ikat MapView ke lifecycle Activity
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -234,9 +242,7 @@ fun OsmMap(
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-            mapView.onResume()
-        }
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) mapView.onResume()
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             mapView.onPause()
@@ -244,7 +250,6 @@ fun OsmMap(
         }
     }
 
-    // Marker tempat (dibuat ulang hanya kalau daftar tempat berubah)
     val placeMarkers = remember(places) {
         places.map { place ->
             Marker(mapView).apply {
@@ -256,18 +261,26 @@ fun OsmMap(
         }
     }
 
-    // Marker posisi user (satu objek, posisinya saja yang di-update)
     val myMarker = remember {
         Marker(mapView).apply {
             title = "Kamu di sini"
             setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-            icon = ContextCompat.getDrawable(context, android.R.drawable.ic_menu_mylocation)
+            icon = ContextCompat.getDrawable(context, R.drawable.ic_menu_mylocation)
         }
     }
 
-    // Atribusi wajib untuk tile Esri/OSM (pojok kiri bawah peta)
     val copyrightOverlay = remember { CopyrightOverlay(context) }
-
+    
+    val mapEventsReceiver = remember(onMapLongClick) {
+        object : MapEventsReceiver {
+            override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean = false
+            override fun longPressHelper(p: GeoPoint?): Boolean {
+                p?.let { onMapLongClick(it) }
+                return true
+            }
+        }
+    }
+    val eventsOverlay = remember(mapEventsReceiver) { MapEventsOverlay(mapEventsReceiver) }
     var hasCenteredOnUser by rememberSaveable { mutableStateOf(false) }
 
     Box(modifier = modifier) {
@@ -276,6 +289,7 @@ fun OsmMap(
             modifier = Modifier.fillMaxSize(),
             update = { map ->
                 map.overlays.clear()
+                map.overlays.add(eventsOverlay) // Catch touches first
                 map.overlays.add(copyrightOverlay)
                 map.overlays.addAll(placeMarkers)
 
@@ -296,27 +310,81 @@ fun OsmMap(
             Text(
                 "Mencari lokasi GPS...",
                 color = Color.White,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 12.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color(0xCC000000))
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp).clip(RoundedCornerShape(50)).background(Color(0xCC000000)).padding(12.dp, 6.dp)
             )
         }
 
         SmallFloatingActionButton(
             onClick = {
-                currentLocation?.let {
-                    mapView.controller.animateTo(GeoPoint(it.latitude, it.longitude), 16.0, 600L)
-                }
+                currentLocation?.let { mapView.controller.animateTo(GeoPoint(it.latitude, it.longitude), 16.0, 600L) }
             },
             containerColor = Color(0xFFE25B2D),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(12.dp)
+            modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp)
         ) {
             Text("◎", color = Color.White)
+        }
+    }
+}
+
+@Composable
+fun AddPlaceForm(
+    latLng: GeoPoint,
+    onSave: (String, String, PlaceType) -> Unit,
+    onCancel: () -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var type by remember { mutableStateOf(PlaceType.COFFEE_SHOP) }
+
+    Column(modifier = Modifier.fillMaxWidth().padding(16.dp).padding(bottom = 32.dp)) {
+        Text("Tambah Spot Skena Baru", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
+        Spacer(modifier = Modifier.height(16.dp))
+        
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text("Nama Tempat") },
+            modifier = Modifier.fillMaxWidth(),
+            colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = Color(0xFFE25B2D))
+        )
+        
+        Spacer(modifier = Modifier.height(8.dp))
+        
+        OutlinedTextField(
+            value = description,
+            onValueChange = { description = it },
+            label = { Text("Deskripsi / Vibes") },
+            modifier = Modifier.fillMaxWidth(),
+            colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = Color(0xFFE25B2D))
+        )
+        
+        Spacer(modifier = Modifier.height(16.dp))
+        
+        Text("Jenis Skena:", color = Color.White)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = type == PlaceType.COFFEE_SHOP,
+                onClick = { type = PlaceType.COFFEE_SHOP },
+                label = { Text("Coffee Shop", color = Color.White) },
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF4A90E2))
+            )
+            FilterChip(
+                selected = type == PlaceType.GIGS,
+                onClick = { type = PlaceType.GIGS },
+                label = { Text("Gigs / Live Music", color = Color.White) },
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFFE25B2D))
+            )
+        }
+        
+        Spacer(modifier = Modifier.height(24.dp))
+        
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onCancel) { Text("Batal", color = Color.Gray) }
+            Spacer(modifier = Modifier.width(8.dp))
+            Button(
+                onClick = { if (name.isNotBlank()) onSave(name, description, type) },
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE25B2D))
+            ) { Text("Simpan", color = Color.White, fontWeight = FontWeight.Bold) }
         }
     }
 }

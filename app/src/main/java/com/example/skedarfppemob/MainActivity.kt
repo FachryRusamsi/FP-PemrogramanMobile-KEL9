@@ -20,6 +20,14 @@ import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberMultiplePermissionsState
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material3.*
+import com.example.skedarfppemob.features.home.SkenaHariIniScreen
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.graphics.Color
+
 import org.osmdroid.config.Configuration
 
 class MainActivity : ComponentActivity() {
@@ -77,23 +85,61 @@ enum class Screen {
     RADAR, COMPASS, CAMERA
 }
 
+enum class MainTab { SKENA_HARI_INI, SKENA_TERDEKAT }
+
 @Composable
 fun SkedarApp() {
+    var currentTab by remember { mutableStateOf(MainTab.SKENA_HARI_INI) }
     var currentScreen by remember { mutableStateOf(Screen.RADAR) }
     var selectedPlace by remember { mutableStateOf<Place?>(null) }
 
     when (currentScreen) {
         Screen.RADAR -> {
-            RadarScreen(
-                onNavigateToCompass = { place ->
-                    selectedPlace = place
-                    currentScreen = Screen.COMPASS
-                },
-                onNavigateToCamera = { place ->
-                    selectedPlace = place
-                    currentScreen = Screen.CAMERA
+            Scaffold(
+                bottomBar = {
+                    NavigationBar(containerColor = Color(0xFF1E1E1E)) {
+                        NavigationBarItem(
+                            selected = currentTab == MainTab.SKENA_HARI_INI,
+                            onClick = { currentTab = MainTab.SKENA_HARI_INI },
+                            icon = { Icon(Icons.Default.CameraAlt, contentDescription = null) },
+                            label = { Text("Hari Ini") },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = Color.White,
+                                selectedTextColor = Color(0xFFE25B2D),
+                                indicatorColor = Color(0xFFE25B2D)
+                            )
+                        )
+                        NavigationBarItem(
+                            selected = currentTab == MainTab.SKENA_TERDEKAT,
+                            onClick = { currentTab = MainTab.SKENA_TERDEKAT },
+                            icon = { Icon(Icons.Default.LocationOn, contentDescription = null) },
+                            label = { Text("Terdekat") },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = Color.White,
+                                selectedTextColor = Color(0xFFE25B2D),
+                                indicatorColor = Color(0xFFE25B2D)
+                            )
+                        )
+                    }
                 }
-            )
+            ) { padding ->
+                Box(modifier = Modifier.padding(padding).fillMaxSize()) {
+                    if (currentTab == MainTab.SKENA_HARI_INI) {
+                        SkenaHariIniScreen()
+                    } else {
+                        RadarScreen(
+                            onNavigateToCompass = { place ->
+                                selectedPlace = place
+                                currentScreen = Screen.COMPASS
+                            },
+                            onNavigateToCamera = { place ->
+                                selectedPlace = place
+                                currentTab = MainTab.SKENA_HARI_INI
+                            }
+                        )
+                    }
+                }
+            }
         }
         Screen.COMPASS -> {
             selectedPlace?.let { place ->
@@ -106,12 +152,8 @@ fun SkedarApp() {
             }
         }
         Screen.CAMERA -> {
-            selectedPlace?.let { place ->
-                DualCameraScreen(
-                    locationName = place.name,
-                    onBack = { currentScreen = Screen.RADAR }
-                )
-            }
+            currentScreen = Screen.RADAR
+            currentTab = MainTab.SKENA_HARI_INI
         }
     }
 }

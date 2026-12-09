@@ -56,6 +56,9 @@ dependencies {
     // Location
     implementation("com.google.android.gms:play-services-location:21.1.0")
     
+    // Compose Material Icons Extended
+    implementation("androidx.compose.material:material-icons-extended:1.6.0")
+    
     // Graphic Paths 16KB Fix
     implementation("androidx.graphics:graphics-path:1.1.0")
     
