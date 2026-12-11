@@ -80,6 +80,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.skedarfppemob.core.rememberHaptics
 import com.example.skedarfppemob.features.SkenaViewModel
 import com.example.skedarfppemob.features.explore.fieldColors
 import com.example.skedarfppemob.model.Place
@@ -103,6 +104,7 @@ fun MomentCaptureScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
+    val haptics = rememberHaptics()
     val nearby by vm.nearby.collectAsStateWithLifecycle()
 
     // Kalau tidak dibuka dari tempat tertentu, tebak tempat terdekat (< 120 m).
@@ -184,6 +186,7 @@ fun MomentCaptureScreen(
         busy = true
         scope.launch {
             countdown = 0
+            haptics.heavy()
             secondShot = shoot(!frontFirst)
             busy = false
             phase = Phase.REVIEW
@@ -193,6 +196,7 @@ fun MomentCaptureScreen(
     fun captureFirst() {
         if (busy) return
         busy = true
+        haptics.heavy()
         scope.launch {
             val bmp = shoot(frontFirst)
             if (bmp == null) {
@@ -205,7 +209,7 @@ fun MomentCaptureScreen(
             if (!dualAvailable) { phase = Phase.REVIEW; return@launch }
             phase = Phase.SECOND
             // BeReal-style: kamera kedua otomatis jepret setelah hitung mundur.
-            for (i in 3 downTo 1) { countdown = i; delay(1000); if (phase != Phase.SECOND || busy) return@launch }
+            for (i in 3 downTo 1) { countdown = i; haptics.tick(); delay(1000); if (phase != Phase.SECOND || busy) return@launch }
             captureSecond()
         }
     }
@@ -221,14 +225,6 @@ fun MomentCaptureScreen(
                 RoundIcon(Icons.Rounded.Close) { onClose() }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("SKEDAR.", color = Color.White, style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        when (phase) {
-                            Phase.FIRST -> if (frontFirst) "Kamera depan dulu" else "Kamera belakang dulu"
-                            Phase.SECOND -> if (frontFirst) "Sekarang kamera belakang!" else "Sekarang senyum ke kamera depan!"
-                            else -> "Cek dulu sebelum posting"
-                        },
-                        color = Skena.TextSecondary, style = MaterialTheme.typography.bodySmall,
-                    )
                 }
                 if (phase == Phase.FIRST || phase == Phase.SECOND) {
                     RoundIcon(if (flashOn) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff, tint = if (flashOn) Skena.Moment else Color.White) { flashOn = !flashOn }
@@ -287,7 +283,7 @@ fun MomentCaptureScreen(
                         }
                         if (noCamera) {
                             Text(
-                                "Kamera tidak ditemukan di perangkat ini.",
+                                "Kamera tidak ditemukan",
                                 color = Skena.TextSecondary, style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.align(Alignment.Center).padding(24.dp),
                             )
@@ -300,15 +296,14 @@ fun MomentCaptureScreen(
             when (phase) {
                 Phase.FIRST, Phase.SECOND -> CaptureControls(
                     phase = phase,
-                    frontFirst = frontFirst,
                     busy = busy,
-                    onOrderChange = { if (dualAvailable) frontFirst = it },
+                    onFlip = { if (dualAvailable) frontFirst = !frontFirst },
                     onShutter = { if (phase == Phase.FIRST) captureFirst() else captureSecond() },
                 )
                 Phase.REVIEW, Phase.SAVING -> Column(Modifier.padding(16.dp).imePadding()) {
                     OutlinedTextField(
                         value = caption, onValueChange = { if (it.length <= 120) caption = it },
-                        placeholder = { Text("Tulis caption… (opsional)") }, singleLine = true,
+                        placeholder = { Text("Caption") }, singleLine = true,
                         colors = fieldColors(), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(12.dp))
@@ -323,15 +318,16 @@ fun MomentCaptureScreen(
                                 val main = (if (swapped) front else back) ?: front ?: back
                                 val pip = (if (swapped) back else front)?.takeIf { it !== main }
                                 if (main != null) {
-                                phase = Phase.SAVING
-                                scope.launch {
-                                    val ts = System.currentTimeMillis()
-                                    val composed = withContext(Dispatchers.Default) { composeMoment(main, pip, place?.name, ts) }
-                                    vm.saveMoment(composed, place, caption, frontFirst) {
-                                        Toast.makeText(context, "Momen terposting 🔥", Toast.LENGTH_SHORT).show()
-                                        onPosted()
+                                    phase = Phase.SAVING
+                                    scope.launch {
+                                        val ts = System.currentTimeMillis()
+                                        val composed = withContext(Dispatchers.Default) { composeMoment(main, pip, place?.name, ts) }
+                                        vm.saveMoment(composed, place, caption, frontFirst) {
+                                            haptics.success()
+                                            Toast.makeText(context, "Terposting", Toast.LENGTH_SHORT).show()
+                                            onPosted()
+                                        }
                                     }
-                                }
                                 }
                             },
                             enabled = phase == Phase.REVIEW,
@@ -340,7 +336,7 @@ fun MomentCaptureScreen(
                             modifier = Modifier.weight(1.6f).height(52.dp),
                         ) {
                             if (phase == Phase.SAVING) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-                            else Text("Posting momen")
+                            else Text("Posting")
                         }
                     }
                 }
@@ -363,21 +359,11 @@ fun MomentCaptureScreen(
 @Composable
 private fun CaptureControls(
     phase: Phase,
-    frontFirst: Boolean,
     busy: Boolean,
-    onOrderChange: (Boolean) -> Unit,
+    onFlip: () -> Unit,
     onShutter: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        // Pilihan urutan kamera — hanya bisa diubah sebelum jepretan pertama.
-        AnimatedVisibility(phase == Phase.FIRST) {
-            Row(
-                Modifier.clip(RoundedCornerShape(50)).background(Skena.SurfaceHigh).padding(4.dp),
-            ) {
-                OrderOption("Belakang dulu", selected = !frontFirst) { onOrderChange(false) }
-                OrderOption("Depan dulu", selected = frontFirst) { onOrderChange(true) }
-            }
-        }
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.size(48.dp))
@@ -388,28 +374,10 @@ private fun CaptureControls(
                     .background(if (phase == Phase.SECOND) Skena.Accent else Color.White)
                     .clickable(enabled = !busy, onClick = onShutter),
             )
-            if (phase == Phase.FIRST) RoundIcon(Icons.Rounded.FlipCameraAndroid, size = 48) { onOrderChange(!frontFirst) }
+            if (phase == Phase.FIRST) RoundIcon(Icons.Rounded.FlipCameraAndroid, size = 48, onClick = onFlip)
             else Spacer(Modifier.size(48.dp))
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            if (phase == Phase.FIRST) "Ketuk untuk jepret • kamera kedua otomatis menyusul" else "Ketuk sekarang atau tunggu hitung mundur",
-            color = Skena.TextMuted, style = MaterialTheme.typography.bodySmall,
-        )
     }
-}
-
-@Composable
-private fun OrderOption(label: String, selected: Boolean, onClick: () -> Unit) {
-    Text(
-        label,
-        color = if (selected) Color.Black else Skena.TextSecondary,
-        style = MaterialTheme.typography.labelLarge,
-        modifier = Modifier.clip(RoundedCornerShape(50))
-            .background(if (selected) Color.White else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-    )
 }
 
 @Composable
@@ -431,14 +399,6 @@ private fun ReviewComposite(back: Bitmap?, front: Bitmap?, swapped: Boolean, onS
                         .background(Color.Black.copy(alpha = 0.55f)).padding(3.dp),
                 )
             }
-        }
-        if (front == null || back == null) {
-            Text(
-                "Kamera kedua tidak tersedia di perangkat ini — momen disimpan satu foto.",
-                color = Color.White, style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp).clip(RoundedCornerShape(10.dp))
-                    .background(Color.Black.copy(alpha = 0.6f)).padding(8.dp),
-            )
         }
     }
 }

@@ -35,6 +35,7 @@ class CommunityStore(context: Context) {
         put("lat", p.latitude); put("lng", p.longitude)
         put("desc", p.description ?: ""); put("addr", p.address ?: "")
         put("link", p.website ?: "")
+        put("created", p.createdAt ?: 0L)
         p.gig?.let { g ->
             put("gig", JSONObject().apply {
                 put("title", g.title)
@@ -80,6 +81,7 @@ class CommunityStore(context: Context) {
             category = if (type == PlaceType.GIGS) (gig?.genre ?: "Gigs komunitas") else "Spot komunitas",
             website = o.optString("link").ifBlank { null },
             gig = gig,
+            createdAt = o.optLong("created", 0L).takeIf { it > 0 },
         )
     }
 

@@ -4,7 +4,10 @@ import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.skedarfppemob.data.Format
@@ -51,6 +55,7 @@ private class LineupEntry(name: String = "", origin: String = "") {
     var origin by mutableStateOf(origin)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AddPlaceSheet(
     point: GeoPoint,
@@ -58,6 +63,8 @@ fun AddPlaceSheet(
     onSaveSpot: (name: String, desc: String) -> Unit,
     onSaveGig: (title: String, venue: String, start: Long, lineup: List<Band>, genre: String?, price: String?, link: String?) -> Unit,
     onCancel: () -> Unit,
+    /** Nama tempat dari Google Maps di sekitar titik (kosong kalau belum ada API key). */
+    suggestions: List<String> = emptyList(),
 ) {
     val ctx = LocalContext.current
     var isGig by remember { mutableStateOf(suggestedVenue != null) }
@@ -82,23 +89,37 @@ fun AddPlaceSheet(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding()
             .padding(horizontal = 20.dp).padding(bottom = 20.dp)
     ) {
-        Text("Tambah ke peta", color = Skena.TextPrimary, style = MaterialTheme.typography.headlineSmall)
+        Text("Spill tempat", color = Skena.TextPrimary, style = MaterialTheme.typography.headlineSmall)
         Text(
             String.format("%.5f, %.5f", point.latitude, point.longitude),
             color = Skena.TextMuted, style = MaterialTheme.typography.bodySmall,
         )
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterPill("☕  Spot cafe", selected = !isGig) { isGig = false }
-            FilterPill("🎸  Gigs + lineup", selected = isGig) { isGig = true }
+            FilterPill("☕  Cafe", selected = !isGig) { isGig = false }
+            FilterPill("🎸  Gigs", selected = isGig) { isGig = true }
         }
         Spacer(Modifier.height(16.dp))
 
+        if (suggestions.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                suggestions.take(6).forEach { s ->
+                    Text(
+                        "📍 $s", color = Skena.TextPrimary, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Skena.SurfaceHigh)
+                            .clickable { if (isGig) venue = s else name = s }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+
         if (!isGig) {
             Field(name, { name = it }, "Nama tempat")
-            Field(desc, { desc = it }, "Vibes / deskripsi singkat", singleLine = false)
+            Field(desc, { desc = it }, "Deskripsi", singleLine = false)
         } else {
-            Field(title, { title = it }, "Nama acara (mis. Kolektif Night Vol. 3)")
+            Field(title, { title = it }, "Nama acara")
             Field(venue, { venue = it }, "Venue")
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 6.dp)
@@ -115,18 +136,11 @@ fun AddPlaceSheet(
             ) {
                 Icon(Icons.Rounded.CalendarMonth, null, tint = Skena.Gigs)
                 Spacer(Modifier.width(10.dp))
-                Column {
-                    Text(Format.eventDate(start), color = Skena.TextPrimary, style = MaterialTheme.typography.titleSmall)
-                    Text("Ketuk untuk ganti tanggal & jam", color = Skena.TextMuted, style = MaterialTheme.typography.bodySmall)
-                }
+                Text(Format.eventDate(start), color = Skena.TextPrimary, style = MaterialTheme.typography.titleSmall)
             }
 
             Spacer(Modifier.height(8.dp))
             Text("LINEUP", color = Skena.TextMuted, style = MaterialTheme.typography.labelSmall)
-            Text(
-                "Asal band boleh dikosongkan — SKEDAR akan mencarinya otomatis di MusicBrainz.",
-                color = Skena.TextMuted, style = MaterialTheme.typography.bodySmall,
-            )
             lineup.forEachIndexed { i, entry ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
@@ -150,9 +164,9 @@ fun AddPlaceSheet(
             TextButton(onClick = { lineup.add(LineupEntry()) }) {
                 Icon(Icons.Rounded.Add, null, tint = Skena.Gigs); Text(" Tambah band", color = Skena.Gigs)
             }
-            Field(genre, { genre = it }, "Genre (opsional)")
-            Field(price, { price = it }, "Harga tiket (mis. Rp50.000 / Gratis)")
-            Field(link, { link = it }, "Link info / tiket (opsional)")
+            Field(genre, { genre = it }, "Genre")
+            Field(price, { price = it }, "Harga")
+            Field(link, { link = it }, "Link")
         }
 
         Spacer(Modifier.height(16.dp))

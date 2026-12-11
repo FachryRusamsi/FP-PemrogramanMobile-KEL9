@@ -31,12 +31,57 @@ data class Place(
     val photoUrl: String? = null,
     val amenities: List<String> = emptyList(), // "Wi-Fi", "Outdoor", "Live music", ...
     val gig: GigEvent? = null,             // terisi kalau ini acara gigs dengan jadwal
+    val createdAt: Long? = null,           // kapan di-spill (khusus tempat komunitas)
+    val ownerUid: String? = null,          // uid Firebase yang men-spill (null = spill lokal milik sendiri)
+    val ownerName: String? = null,         // "@username" yang men-spill
 ) {
     /** Venue musik tanpa jadwal acara yang diketahui. */
     val isVenueOnly: Boolean get() = type == PlaceType.GIGS && gig == null
 
     /** Status buka saat INI (bukan saat data diambil). null = jam buka tidak diketahui. */
     val isOpen: Boolean? get() = hoursSpec?.let { com.example.skedarfppemob.data.OpeningHours.isOpenNow(it) } ?: openNow
+}
+
+/**
+ * Catatan pribadi user untuk satu tempat — ala Letterboxd tapi buat cafe & skena.
+ * Menyimpan salinan info dasar tempat supaya tetap tampil di Arsip walau tempatnya
+ * sudah di luar jangkauan pencarian live.
+ */
+data class PlaceLog(
+    val placeId: String,
+    val placeName: String,
+    val placeType: PlaceType,
+    val latitude: Double,
+    val longitude: Double,
+    val category: String? = null,
+    val spilled: Boolean = false,
+    val rating: Float? = null,             // 0.5..5.0, kelipatan 0.5. null = belum dirating
+    val liked: Boolean = false,            // ♥ tempat favorit
+    val wantToGo: Boolean = false,         // 🔖 "mau dicoba" (watchlist)
+    val favMenu: List<String> = emptyList(),
+    val review: String? = null,
+    val visitedAt: Long? = null,           // tanggal kunjungan (diary)
+    val updatedAt: Long = System.currentTimeMillis(),
+) {
+    val isEmpty: Boolean
+        get() = rating == null && !liked && !wantToGo && favMenu.isEmpty() && review.isNullOrBlank() && visitedAt == null
+
+    /** Muncul di diary kalau sudah pernah dikunjungi / dirating / diulas. */
+    val inDiary: Boolean get() = visitedAt != null || rating != null || !review.isNullOrBlank()
+
+    fun toPlace(): Place = Place(
+        id = placeId, name = placeName, type = placeType, latitude = latitude, longitude = longitude,
+        source = if (spilled) DataSource.COMMUNITY else DataSource.OSM, category = category,
+    )
+
+    companion object {
+        fun from(p: Place) = PlaceLog(
+            placeId = p.id, placeName = p.gig?.title ?: p.name, placeType = p.type,
+            latitude = p.latitude, longitude = p.longitude,
+            category = if (p.gig != null) "@ ${p.name}" else p.category,
+            spilled = p.source == DataSource.COMMUNITY,
+        )
+    }
 }
 
 data class GigEvent(
@@ -67,4 +112,5 @@ data class Moment(
     val longitude: Double?,
     val caption: String?,
     val frontFirst: Boolean,
+    val placeId: String? = null,     // id tempat (kalau momen diambil di tempat tertentu)
 )

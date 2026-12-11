@@ -1,5 +1,15 @@
 package com.example.skedarfppemob
 
+import com.example.skedarfppemob.ui.components.Backdrop
+import com.example.skedarfppemob.ui.components.LocalAuroraAnimated
+import androidx.compose.runtime.CompositionLocalProvider
+import com.example.skedarfppemob.ui.components.glass
+import com.example.skedarfppemob.ui.theme.SkenaBrush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import com.example.skedarfppemob.ui.components.SkedarLogo
+import com.example.skedarfppemob.ui.components.rememberAuroraTime
+import com.example.skedarfppemob.ui.components.aurora
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -27,10 +37,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -49,6 +61,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,7 +71,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.skedarfppemob.core.rememberHaptics
 import com.example.skedarfppemob.features.SkenaViewModel
+import com.example.skedarfppemob.features.archive.ArchiveScreen
+import com.example.skedarfppemob.features.profile.DualAvatar
+import com.example.skedarfppemob.features.profile.ProfileScreen
 import com.example.skedarfppemob.features.compass.CompassScreen
 import com.example.skedarfppemob.features.explore.ExploreScreen
 import com.example.skedarfppemob.features.gigs.GigsScreen
@@ -124,16 +141,15 @@ private fun PermissionGate(content: @Composable () -> Unit) {
     val permanentlyDenied = asked && state.permissions.none { it.status.shouldShowRationale } && !state.allPermissionsGranted
     Column(
         Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Skena.AccentSoft, Skena.Bg, Skena.Bg)))
+            .aurora(rememberAuroraTime(), height = 820.dp, style = Backdrop.WELCOME)
             .navigationBarsPadding().padding(28.dp),
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("SKEDAR.", color = Skena.Accent, style = MaterialTheme.typography.displaySmall)
-        Text("Skena di sekitarmu, real-time.", color = Skena.TextPrimary, style = MaterialTheme.typography.headlineSmall)
+        SkedarLogo()
         Spacer(Modifier.height(28.dp))
-        PermissionRow(Icons.Rounded.LocationOn, "Lokasi", "Cari cafe & gigs terdekat, tampilkan di peta, dan arahkan kompas.", locationOk)
+        PermissionRow(Icons.Rounded.LocationOn, "Lokasi", locationOk)
         Spacer(Modifier.height(14.dp))
-        PermissionRow(Icons.Rounded.PhotoCamera, "Kamera", "Abadikan momen dengan kamera depan & belakang sekaligus.", cameraOk)
+        PermissionRow(Icons.Rounded.PhotoCamera, "Kamera", cameraOk)
         Spacer(Modifier.height(32.dp))
         Button(
             onClick = {
@@ -146,7 +162,7 @@ private fun PermissionGate(content: @Composable () -> Unit) {
             colors = ButtonDefaults.buttonColors(containerColor = Skena.Accent),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth().height(54.dp),
-        ) { Text(if (permanentlyDenied) "Buka pengaturan izin" else "Izinkan & mulai") }
+        ) { Text(if (permanentlyDenied) "Pengaturan" else "Mulai") }
         if (permanentlyDenied) {
             TextButton(onClick = { state.launchMultiplePermissionRequest() }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                 Text("Coba minta lagi", color = Skena.TextSecondary)
@@ -156,19 +172,16 @@ private fun PermissionGate(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun PermissionRow(icon: ImageVector, title: String, body: String, granted: Boolean) {
+private fun PermissionRow(icon: ImageVector, title: String, granted: Boolean) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Skena.Surface).padding(16.dp),
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp)).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Skena.AccentSoft), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = Skena.Accent)
         }
         Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, color = Skena.TextPrimary, style = MaterialTheme.typography.titleSmall)
-            Text(body, color = Skena.TextSecondary, style = MaterialTheme.typography.bodySmall)
-        }
+        Text(title, color = Skena.TextPrimary, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
         if (granted) Text("✓", color = Skena.Success, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.End)
     }
 }
@@ -177,6 +190,8 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     EXPLORE("Jelajah", Icons.Rounded.Map),
     GIGS("Gigs", Icons.Rounded.MusicNote),
     MOMENTS("Momen", Icons.Rounded.CameraAlt),
+    ARCHIVE("Arsip", Icons.Rounded.Bookmarks),
+    PROFILE("Profil", Icons.Rounded.Person),
 }
 
 private sealed interface Overlay {
@@ -186,6 +201,13 @@ private sealed interface Overlay {
 
 @Composable
 fun SkedarApp() {
+    val vm: SkenaViewModel = viewModel()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    CompositionLocalProvider(LocalAuroraAnimated provides settings.animatedBackground) { SkedarAppContent() }
+}
+
+@Composable
+private fun SkedarAppContent() {
     // Satu ViewModel untuk semua tab (scope Activity) -> data tempat cukup diambil sekali.
     val vm: SkenaViewModel = viewModel()
     var tab by rememberSaveable { mutableStateOf(Tab.EXPLORE) }
@@ -193,6 +215,8 @@ fun SkedarApp() {
 
     LaunchedEffect(Unit) { vm.startLocationUpdates() }
 
+    val haptics = rememberHaptics()
+    val profile by vm.profile.collectAsStateWithLifecycle()
     val openCompass: (Place) -> Unit = { overlay = Overlay.Compass(it) }
     val openCapture: (Place?) -> Unit = { overlay = Overlay.Capture(it) }
 
@@ -207,17 +231,29 @@ fun SkedarApp() {
         null -> Scaffold(
             containerColor = Skena.Bg,
             bottomBar = {
-                NavigationBar(containerColor = Skena.Surface, tonalElevation = 0.dp) {
+                NavigationBar(
+                    containerColor = Skena.Bg,
+                    tonalElevation = 0.dp,
+                    modifier = Modifier.drawBehind {
+                        drawLine(SkenaBrush.Aurora, Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 1.dp.toPx(), alpha = 0.5f)
+                    },
+                ) {
                     Tab.entries.forEach { t ->
                         NavigationBarItem(
                             selected = tab == t,
-                            onClick = { tab = t },
-                            icon = { Icon(t.icon, contentDescription = t.label) },
+                            onClick = { if (tab != t) haptics.tick(); tab = t },
+                            icon = {
+                                if (t == Tab.PROFILE && profile.avatarMain != null) {
+                                    DualAvatar(profile, 26.dp, ring = tab == t)
+                                } else {
+                                    Icon(t.icon, contentDescription = t.label)
+                                }
+                            },
                             label = { Text(t.label) },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = Skena.Accent,
-                                selectedTextColor = Skena.Accent,
-                                indicatorColor = Skena.AccentSoft,
+                                selectedIconColor = Skena.Lime,
+                                selectedTextColor = Skena.Lime,
+                                indicatorColor = Skena.Lime.copy(alpha = 0.12f),
                                 unselectedIconColor = Skena.TextMuted,
                                 unselectedTextColor = Skena.TextMuted,
                             ),
@@ -232,6 +268,8 @@ fun SkedarApp() {
                         Tab.EXPLORE -> ExploreScreen(vm, onCompass = openCompass, onMoment = openCapture)
                         Tab.GIGS -> GigsScreen(vm, onCompass = openCompass, onMoment = openCapture)
                         Tab.MOMENTS -> MomentsScreen(vm, onCapture = { openCapture(null) })
+                        Tab.ARCHIVE -> ArchiveScreen(vm, onCompass = openCompass, onShowMap = { tab = Tab.EXPLORE })
+                        Tab.PROFILE -> ProfileScreen(vm, onShowMap = { tab = Tab.EXPLORE })
                     }
                 }
             }

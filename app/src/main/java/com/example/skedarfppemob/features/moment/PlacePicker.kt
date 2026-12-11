@@ -77,10 +77,6 @@ fun PlacePicker(vm: SkenaViewModel, selected: Place?, onPick: (Place?) -> Unit) 
 
     Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
         Text("Lagi di mana?", color = Skena.TextPrimary, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 20.dp))
-        Text(
-            "${options.size} opsi terdekat — semuanya ada di peta",
-            color = Skena.TextSecondary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 20.dp),
-        )
         Spacer(Modifier.height(10.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(listOf(PlaceFilter.ALL, PlaceFilter.CAFE, PlaceFilter.GIGS)) { f ->

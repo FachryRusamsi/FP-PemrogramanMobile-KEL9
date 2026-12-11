@@ -1,0 +1,82 @@
+rules_version = '2';
+
+// Aturan keamanan Firestore untuk SKEDAR.
+// Salin seluruh isi file ini ke Firebase Console -> Firestore Database -> Rules -> Publish.
+//
+// Prinsip: semua user yang sudah login (anonim) boleh MEMBACA, tapi hanya pemilik data
+// yang boleh MENULIS / MENGHAPUS datanya sendiri.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+    function shortText(s, max) { return s == null || (s is string && s.size() <= max); }
+
+    // Profil publik: users/{uid}
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow write: if isOwner(uid)
+        && shortText(request.resource.data.name, 40)
+        && shortText(request.resource.data.username, 24)
+        && shortText(request.resource.data.bio, 150)
+        && shortText(request.resource.data.avatarMain, 60000)
+        && shortText(request.resource.data.avatarPip, 60000);
+    }
+
+    // Tempat yang di-spill: spills/{placeId}
+    match /spills/{placeId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 120
+        && request.resource.data.lat is number
+        && request.resource.data.lng is number;
+      allow update: if signedIn()
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == request.auth.uid;
+      allow delete: if signedIn() && (resource == null || resource.data.ownerUid == request.auth.uid);
+    }
+
+    // Rating & ulasan: reviews/{uid}_{placeKey}
+    match /reviews/{reviewId} {
+      allow read: if signedIn();
+      allow create, update: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && reviewId == request.auth.uid + '_' + request.resource.data.placeKey
+        && shortText(request.resource.data.review, 500)
+        && (request.resource.data.rating == null
+            || (request.resource.data.rating is number
+                && request.resource.data.rating >= 0.5
+                && request.resource.data.rating <= 5));
+      // Id dokumen selalu diawali uid pemilik, jadi aman juga untuk dokumen yang belum ada.
+      allow delete: if signedIn() && reviewId.matches(request.auth.uid + '_.*');
+    }
+
+    // Follow: follows/{from}_{to}, status "accepted" atau "pending" (akun privat).
+    function isPrivate(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid))
+        && get(/databases/$(database)/documents/users/$(uid)).data.get('private', false) == true;
+    }
+
+    match /follows/{followId} {
+      allow read: if signedIn();
+      // Hanya boleh membuat follow atas nama sendiri. Ke akun privat wajib "pending".
+      allow create: if signedIn()
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to is string
+        && request.resource.data.to != request.auth.uid
+        && followId == request.auth.uid + '_' + request.resource.data.to
+        && (request.resource.data.status == 'pending'
+            || (request.resource.data.status == 'accepted' && !isPrivate(request.resource.data.to)));
+      // Yang diikuti boleh menyetujui permintaan (hanya mengubah status jadi "accepted").
+      allow update: if signedIn()
+        && resource.data.to == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status == 'accepted';
+      // Berhenti mengikuti (dari) atau menolak / menghapus pengikut (ke).
+      allow delete: if signedIn()
+        && (followId.matches(request.auth.uid + '_.*') || followId.matches('.*_' + request.auth.uid));
+    }
+  }
+}

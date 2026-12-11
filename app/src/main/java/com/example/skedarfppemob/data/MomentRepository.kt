@@ -37,11 +37,12 @@ class MomentRepository(private val context: Context) {
         lng: Double?,
         caption: String?,
         frontFirst: Boolean,
+        placeId: String? = null,
     ): Moment = withContext(Dispatchers.IO) {
         val id = UUID.randomUUID().toString()
         val file = File(dir, "$id.jpg")
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-        val m = Moment(id, file.absolutePath, System.currentTimeMillis(), placeName, placeType, lat, lng, caption, frontFirst)
+        val m = Moment(id, file.absolutePath, System.currentTimeMillis(), placeName, placeType, lat, lng, caption, frontFirst, placeId)
         persist(load() + m)
         m
     }
@@ -76,6 +77,7 @@ class MomentRepository(private val context: Context) {
         put("place", m.placeName ?: ""); put("ptype", m.placeType?.name ?: "")
         m.latitude?.let { put("lat", it) }; m.longitude?.let { put("lng", it) }
         put("caption", m.caption ?: ""); put("front", m.frontFirst)
+        put("pid", m.placeId ?: "")
     }
 
     private fun fromJson(o: JSONObject) = Moment(
@@ -88,6 +90,7 @@ class MomentRepository(private val context: Context) {
         longitude = if (o.has("lng")) o.optDouble("lng") else null,
         caption = o.optString("caption").ifBlank { null },
         frontFirst = o.optBoolean("front"),
+        placeId = o.optString("pid").ifBlank { null },
     )
 
     companion object { private const val KEY = "moments_v1" }

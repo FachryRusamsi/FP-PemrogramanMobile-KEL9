@@ -37,21 +37,29 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.skedarfppemob.model.DataSource
 import com.example.skedarfppemob.model.Place
 import com.example.skedarfppemob.model.PlaceType
 import com.example.skedarfppemob.ui.theme.Skena
 import java.util.Locale
 
+/** Tempat yang di-spill user sendiri (sumber: komunitas / input manual). */
+val Place.isSpilled: Boolean get() = source == DataSource.COMMUNITY
+
 fun Place.accentColor(): Color = when {
+    isSpilled -> Skena.Spill
     type == PlaceType.COFFEE_SHOP -> Skena.Cafe
     isVenueOnly -> Skena.Venue
     else -> Skena.Gigs
 }
 
-fun Place.typeLabel(): String = when {
-    type == PlaceType.COFFEE_SHOP -> "CAFE"
-    isVenueOnly -> "VENUE"
-    else -> "GIGS"
+fun Place.typeLabel(): String {
+    val base = when {
+        type == PlaceType.COFFEE_SHOP -> "CAFE"
+        isVenueOnly -> "VENUE"
+        else -> "GIGS"
+    }
+    return if (isSpilled) "SPILL • $base" else base
 }
 
 fun Place.emoji(): String = when {
@@ -127,8 +135,6 @@ fun RatingLine(place: Place, compact: Boolean = false) {
                 Text("(${String.format(Locale.forLanguageTag("id"), "%,d", it)})", color = Skena.TextMuted, style = MaterialTheme.typography.bodySmall)
             }
         }
-    } else if (!compact) {
-        Text("Belum ada rating dari ${place.source.label}", color = Skena.TextMuted, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -154,7 +160,7 @@ fun IconCircle(icon: ImageVector, tint: Color, bg: Color, size: Dp = 40.dp, onCl
 }
 
 @Composable
-fun EmptyState(emoji: String, title: String, body: String, modifier: Modifier = Modifier, action: @Composable (() -> Unit)? = null) {
+fun EmptyState(emoji: String, title: String, body: String? = null, modifier: Modifier = Modifier, action: @Composable (() -> Unit)? = null) {
     Column(
         modifier = modifier.fillMaxWidth().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -163,8 +169,10 @@ fun EmptyState(emoji: String, title: String, body: String, modifier: Modifier = 
         Text(emoji, style = MaterialTheme.typography.displaySmall)
         Spacer(Modifier.height(12.dp))
         Text(title, color = Skena.TextPrimary, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(6.dp))
-        Text(body, color = Skena.TextSecondary, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+        if (body != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(body, color = Skena.TextSecondary, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+        }
         if (action != null) { Spacer(Modifier.height(16.dp)); action() }
     }
 }

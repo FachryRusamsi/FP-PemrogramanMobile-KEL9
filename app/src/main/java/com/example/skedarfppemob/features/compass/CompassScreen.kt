@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.skedarfppemob.core.rememberHaptics
 import com.example.skedarfppemob.data.Format
 import com.example.skedarfppemob.model.Place
 import com.example.skedarfppemob.ui.components.IconCircle
@@ -81,6 +82,17 @@ fun CompassScreen(
     val relative = ((bearing - azimuth) % 360 + 360) % 360
     val onTarget = relative < 12 || relative > 348
     val textMeasurer = rememberTextMeasurer()
+    val arrived = distance in 0.1f..30f
+
+    // Haptic: getar saat panah pas mengarah ke tujuan, dan getar "sukses" saat sudah sampai.
+    // Jeda minimal 1,5 detik supaya tidak getar terus kalau sensor goyang di batas sudut.
+    val haptics = rememberHaptics()
+    val lastBuzz = remember { longArrayOf(0L) }
+    LaunchedEffect(onTarget) {
+        val now = System.currentTimeMillis()
+        if (onTarget && !arrived && now - lastBuzz[0] > 1500) { haptics.click(); lastBuzz[0] = now }
+    }
+    LaunchedEffect(arrived) { if (arrived) haptics.success() }
 
     Column(
         Modifier.fillMaxSize()
@@ -106,7 +118,7 @@ fun CompassScreen(
         )
         Text(
             when {
-                distance in 0.1f..30f -> "Kamu sudah sampai! 🎉"
+                arrived -> "Kamu sudah sampai! 🎉"
                 onTarget -> "Lurus terus ke depan"
                 relative < 180 -> "Belok ke kanan ${relative.toInt()}°"
                 else -> "Belok ke kiri ${(360 - relative).toInt()}°"
@@ -164,13 +176,8 @@ fun CompassScreen(
         ) {
             Icon(Icons.Rounded.Directions, null)
             Spacer(Modifier.width(8.dp))
-            Text("Buka rute di Google Maps")
+            Text("Rute")
         }
-        Text(
-            "Pegang HP mendatar & jauhkan dari benda logam supaya kompas akurat.",
-            color = Skena.TextMuted, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 10.dp),
-        )
     }
 }
 

@@ -1,5 +1,12 @@
 package com.example.skedarfppemob.features.moment
 
+import com.example.skedarfppemob.ui.components.Backdrop
+import com.example.skedarfppemob.ui.components.RecapLabel
+import com.example.skedarfppemob.ui.theme.SkenaBrush
+import com.example.skedarfppemob.ui.components.glass
+import com.example.skedarfppemob.ui.components.ChromeTitle
+import com.example.skedarfppemob.ui.components.rememberAuroraTime
+import com.example.skedarfppemob.ui.components.aurora
 import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.compose.foundation.Image
@@ -61,7 +68,6 @@ import com.example.skedarfppemob.ui.components.Tag
 import com.example.skedarfppemob.ui.theme.Skena
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.util.Calendar
 
 @Composable
 fun MomentsScreen(vm: SkenaViewModel, onCapture: () -> Unit) {
@@ -73,7 +79,7 @@ fun MomentsScreen(vm: SkenaViewModel, onCapture: () -> Unit) {
 
     LaunchedEffect(Unit) { vm.startLocationUpdates() }
 
-    Box(Modifier.fillMaxSize().background(Skena.Bg)) {
+    Box(Modifier.fillMaxSize().aurora(rememberAuroraTime(), style = Backdrop.MOMENTS)) {
         LazyColumn(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 110.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -81,7 +87,7 @@ fun MomentsScreen(vm: SkenaViewModel, onCapture: () -> Unit) {
             item {
                 Row(Modifier.statusBarsPadding().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("skena hari ini.", color = Skena.TextPrimary, style = MaterialTheme.typography.headlineMedium)
+                        ChromeTitle("hari ini.")
                         Text(Format.fullDate(System.currentTimeMillis()), color = Skena.TextSecondary, style = MaterialTheme.typography.bodySmall)
                     }
                     Row(
@@ -99,10 +105,7 @@ fun MomentsScreen(vm: SkenaViewModel, onCapture: () -> Unit) {
 
             if (moments.isEmpty()) {
                 item {
-                    EmptyState(
-                        "📸", "Belum ada momen",
-                        "Jepret kamera depan & belakang sekaligus di cafe atau gigs favoritmu. Momen tersimpan lengkap dengan lokasinya dan muncul di peta.",
-                    )
+                    EmptyState("📸", "Belum ada momen")
                 }
             } else {
                 items(moments, key = { it.id }) { m ->
@@ -111,7 +114,7 @@ fun MomentsScreen(vm: SkenaViewModel, onCapture: () -> Unit) {
                         onDelete = { toDelete = m },
                         onSave = {
                             vm.exportMoment(m) { ok ->
-                                Toast.makeText(ctx, if (ok) "Tersimpan di Galeri › Pictures/SKEDAR" else "Gagal menyimpan ke galeri", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(ctx, if (ok) "Tersimpan di Galeri" else "Gagal menyimpan", Toast.LENGTH_SHORT).show()
                             }
                         },
                     )
@@ -125,7 +128,6 @@ fun MomentsScreen(vm: SkenaViewModel, onCapture: () -> Unit) {
             onDismissRequest = { toDelete = null },
             containerColor = Skena.Surface,
             title = { Text("Hapus momen?", color = Skena.TextPrimary) },
-            text = { Text("Foto momen ini akan dihapus permanen dari aplikasi.", color = Skena.TextSecondary) },
             confirmButton = { TextButton(onClick = { vm.deleteMoment(m); toDelete = null }) { Text("Hapus", color = Skena.Danger) } },
             dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Batal", color = Skena.TextSecondary) } },
         )
@@ -134,24 +136,18 @@ fun MomentsScreen(vm: SkenaViewModel, onCapture: () -> Unit) {
 
 @Composable
 private fun TodayCard(postedToday: Boolean, onCapture: () -> Unit) {
-    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-    val greeting = when (hour) {
-        in 4..10 -> "Ngopi pagi dulu?"
-        in 11..14 -> "Makan siang di mana nih?"
-        in 15..17 -> "Sore-sore enaknya nongkrong."
-        else -> "Malam ini nonton gigs?"
-    }
     Box(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-            .background(Brush.linearGradient(listOf(Skena.Accent, Skena.Gigs)))
-            .clickable(onClick = onCapture).padding(20.dp)
+            .background(SkenaBrush.Holo)
+            .clickable(onClick = onCapture).padding(22.dp)
     ) {
+        Text("✦", color = Skena.Lime, style = MaterialTheme.typography.displaySmall, modifier = Modifier.align(Alignment.TopEnd))
         Column {
-            Text(if (postedToday) "Momen lagi? ⚡" else "⚡ Waktunya momen!", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(4.dp))
+            RecapLabel(if (postedToday) "streak aman" else "hari ini")
+            Spacer(Modifier.height(6.dp))
             Text(
-                if (postedToday) "Streak hari ini aman. Tambah momen lain kapan aja." else "$greeting Jepret depan + belakang buat jaga streak.",
-                color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.bodyMedium,
+                if (postedToday) "Momen lagi?" else "Waktunya momen.",
+                color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.headlineMedium,
             )
             Spacer(Modifier.height(14.dp))
             Row(
@@ -160,7 +156,7 @@ private fun TodayCard(postedToday: Boolean, onCapture: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Icons.Rounded.CameraAlt, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(18.dp))
-                Text("  Buka kamera", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelLarge)
+                Text("  Kamera", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelLarge)
             }
         }
     }
@@ -175,8 +171,7 @@ private fun MomentCard(m: Moment, onDelete: () -> Unit, onSave: () -> Unit) {
         }
     }
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Skena.Surface)
-            .border(1.dp, Skena.Outline, RoundedCornerShape(24.dp))
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp))
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -188,7 +183,6 @@ private fun MomentCard(m: Moment, onDelete: () -> Unit, onSave: () -> Unit) {
                 Text(m.placeName ?: "Tanpa tempat", color = Skena.TextPrimary, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${Format.timeAgo(m.timestamp)} • ${Format.clock(m.timestamp)}", color = Skena.TextMuted, style = MaterialTheme.typography.bodySmall)
             }
-            Tag(if (m.frontFirst) "DEPAN DULU" else "BELAKANG DULU", Skena.Moment)
         }
         Box(Modifier.fillMaxWidth().aspectRatio(3f / 4f).background(Skena.SurfaceHigh)) {
             image?.let { Image(it, m.caption ?: "Momen", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }

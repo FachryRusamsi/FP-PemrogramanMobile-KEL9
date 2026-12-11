@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.skedarfppemob.model.Moment
 import com.example.skedarfppemob.model.Place
 import com.example.skedarfppemob.model.PlaceType
+import com.example.skedarfppemob.ui.components.accentColor
 import com.example.skedarfppemob.ui.theme.Skena
 import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
@@ -65,7 +66,14 @@ private fun MapStyle.tileSource(): OnlineTileSourceBase = if (this == MapStyle.D
 class SkenaMapController {
     internal var map: MapView? = null
     fun animateTo(lat: Double, lng: Double, zoom: Double? = null) {
-        map?.controller?.animateTo(GeoPoint(lat, lng), zoom ?: map?.zoomLevelDouble, 600L)
+        val m = map ?: return
+        if (m.width == 0) {
+            // Peta belum di-layout (mis. baru pindah tab) -> langsung set, tanpa animasi.
+            zoom?.let { m.controller.setZoom(it) }
+            m.controller.setCenter(GeoPoint(lat, lng))
+        } else {
+            m.controller.animateTo(GeoPoint(lat, lng), zoom ?: m.zoomLevelDouble, 600L)
+        }
     }
 
     /** Zoom supaya semua titik kelihatan (dipakai saat filter berubah). */
@@ -96,6 +104,10 @@ fun SkenaMap(
     onMomentClick: (Moment) -> Unit = {},
     onMapTap: () -> Unit = {},
     onLongPress: ((GeoPoint) -> Unit)? = null,
+    /** Kalau diisi, ketukan di peta mengirim koordinat titiknya (mode Spill Tempat). */
+    onTapAt: ((GeoPoint) -> Unit)? = null,
+    /** Titik sementara yang sedang dipilih user (pin Spill Tempat). */
+    draftPoint: GeoPoint? = null,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -146,10 +158,15 @@ fun SkenaMap(
     val onMomentClickState by rememberUpdatedState(onMomentClick)
     val onTapState by rememberUpdatedState(onMapTap)
     val onLongPressState by rememberUpdatedState(onLongPress)
+    val onTapAtState by rememberUpdatedState(onTapAt)
 
     val eventsOverlay = remember {
         MapEventsOverlay(object : MapEventsReceiver {
-            override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean { onTapState(); return false }
+            override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean {
+                val pick = onTapAtState
+                if (pick != null && p != null) { pick(p); return true }
+                onTapState(); return false
+            }
             override fun longPressHelper(p: GeoPoint?): Boolean {
                 val cb = onLongPressState ?: return false
                 p?.let(cb); return true
@@ -189,6 +206,15 @@ fun SkenaMap(
         }
     }
 
+    val draftMarker = remember {
+        Marker(mapView).apply {
+            icon = icons.draft()
+            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+            setInfoWindow(null)
+            setOnMarkerClickListener { _, _ -> true }
+        }
+    }
+
     var centeredOnUser by remember { mutableStateOf(userLocation != null) }
 
     AndroidView(
@@ -208,6 +234,10 @@ fun SkenaMap(
                 }
             }
             map.overlays.addAll(placeMarkers)
+            draftPoint?.let {
+                draftMarker.position = it
+                map.overlays.add(draftMarker)
+            }
             map.invalidate()
         }
     )
@@ -219,11 +249,13 @@ private class MarkerIcons(private val context: Context) {
     private val cache = HashMap<String, Drawable>()
 
     fun forPlace(place: Place, selected: Boolean): Drawable {
-        val (color, glyph) = when {
-            place.type == PlaceType.COFFEE_SHOP -> Skena.Cafe to "☕"
-            place.isVenueOnly -> Skena.Venue to "🎵"
-            else -> Skena.Gigs to "🎸"
+        val glyph = when {
+            place.type == PlaceType.COFFEE_SHOP -> "☕"
+            place.isVenueOnly -> "🎵"
+            else -> "🎸"
         }
+        // Warna sama dengan kartu/tag: mint untuk hasil spill, biru cafe, ungu venue, pink gigs.
+        val color = place.accentColor()
         return cache.getOrPut("${color.toArgb()}$glyph$selected") { pin(color.toArgb(), glyph, selected) }
     }
 
@@ -240,6 +272,9 @@ private class MarkerIcons(private val context: Context) {
         drawGlyph(c, "📸", size / 2f, size / 2f, size * 0.5f)
         BitmapDrawable(context.resources, bmp)
     }
+
+    /** Pin Spill Tempat: lebih besar, warna aksen, dengan cincin putih. */
+    fun draft(): Drawable = cache.getOrPut("draft") { pin(Skena.Spill.toArgb(), "📍", selected = true) }
 
     fun me(): Drawable = cache.getOrPut("me") {
         val size = (34 * density).toInt()

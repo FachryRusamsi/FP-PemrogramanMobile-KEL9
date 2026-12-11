@@ -1,5 +1,10 @@
 package com.example.skedarfppemob.features.gigs
 
+import com.example.skedarfppemob.ui.components.Backdrop
+import com.example.skedarfppemob.ui.components.glass
+import com.example.skedarfppemob.ui.components.ChromeTitle
+import com.example.skedarfppemob.ui.components.rememberAuroraTime
+import com.example.skedarfppemob.ui.components.aurora
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,6 +46,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.skedarfppemob.data.Format
 import com.example.skedarfppemob.features.Nearby
 import com.example.skedarfppemob.features.SkenaViewModel
+import com.example.skedarfppemob.features.community.CommunitySection
+import com.example.skedarfppemob.features.community.PublicProfileSheet
 import com.example.skedarfppemob.features.explore.PlaceDetail
 import com.example.skedarfppemob.features.explore.Thumb
 import com.example.skedarfppemob.model.Band
@@ -63,23 +71,22 @@ fun GigsScreen(
     val gigs by vm.upcomingGigs.collectAsStateWithLifecycle()
     val nearby by vm.nearby.collectAsStateWithLifecycle()
     val bandInfo by vm.bandInfo.collectAsStateWithLifecycle()
+    val logs by vm.logs.collectAsStateWithLifecycle()
+    var profileUid by remember { mutableStateOf<String?>(null) }
+    val googleData by vm.google.collectAsStateWithLifecycle()
     val loadState by vm.loadState.collectAsStateWithLifecycle()
     var detailId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val venues = nearby.filter { it.place.isVenueOnly }.take(15)
 
     LazyColumn(
-        Modifier.fillMaxSize().background(Skena.Bg),
+        Modifier.fillMaxSize().aurora(rememberAuroraTime(), height = 520.dp, style = Backdrop.GIGS),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
             Column(Modifier.statusBarsPadding().padding(top = 8.dp, bottom = 4.dp)) {
-                Text("Gigs", color = Skena.TextPrimary, style = MaterialTheme.typography.headlineMedium)
-                Text(
-                    "Jadwal acara musik terdekat, lengkap dengan lineup & asal band",
-                    color = Skena.TextSecondary, style = MaterialTheme.typography.bodySmall,
-                )
+                ChromeTitle("gigs.")
             }
         }
 
@@ -90,11 +97,7 @@ fun GigsScreen(
                         CircularProgressIndicator(Modifier.size(24.dp), color = Skena.Gigs, strokeWidth = 2.dp)
                     }
                 } else {
-                    EmptyState(
-                        "🎸", "Belum ada jadwal gigs",
-                        if (vm.hasTicketmaster) "Tidak ada konser terdaftar di Ticketmaster dalam radius 50 km. Tambahkan gigs kolektif/kampus dari tab Jelajah (tahan lama peta)."
-                        else "Jadwal live dari Ticketmaster aktif kalau TICKETMASTER_API_KEY diisi di local.properties. Sementara itu, tambahkan gigs lokal dari tab Jelajah dengan menahan lama peta di lokasi venue.",
-                    )
+                    EmptyState("🎸", "Belum ada gigs")
                 }
             }
         } else {
@@ -110,7 +113,7 @@ fun GigsScreen(
         }
 
         if (venues.isNotEmpty()) {
-            item { Spacer(Modifier.height(8.dp)); SectionTitle("Venue live music terdekat") }
+            item { Spacer(Modifier.height(8.dp)); SectionTitle("Venue") }
             items(venues, key = { "v" + it.place.id }) { v ->
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Skena.Surface)
@@ -136,8 +139,19 @@ fun GigsScreen(
                 item = detail, bandInfo = bandInfo, onRequestBands = vm::enrichBands,
                 onCompass = { detailId = null; onCompass(detail.place) },
                 onMoment = { detailId = null; onMoment(detail.place) },
-                onDelete = if (detail.place.source == DataSource.COMMUNITY) ({ vm.deleteCommunity(detail.place); detailId = null }) else null,
+                onDelete = if (vm.canDelete(detail.place)) ({ vm.deleteCommunity(detail.place); detailId = null }) else null,
+                community = { CommunitySection(vm, detail.place) { profileUid = it } },
+                log = logs[detail.place.id],
+                onLogChange = { change -> vm.updateLog(detail.place, change) },
+                google = googleData[detail.place.id],
+                onLoadGoogle = { vm.loadGoogle(detail.place) },
             )
+        }
+    }
+
+    profileUid?.let { uid ->
+        ModalBottomSheet(onDismissRequest = { profileUid = null }, containerColor = Skena.Bg) {
+            PublicProfileSheet(vm, uid)
         }
     }
 }
@@ -148,8 +162,7 @@ private fun GigCard(item: Nearby, bandInfo: Map<String, Band>, onClick: () -> Un
     val p = item.place
     val g = p.gig ?: return
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Skena.Surface)
-            .border(1.dp, Skena.Outline, RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(14.dp)
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(14.dp)
     ) {
         // Blok tanggal
         Column(

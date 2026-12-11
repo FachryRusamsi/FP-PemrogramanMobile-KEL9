@@ -61,9 +61,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.skedarfppemob.data.Format
+import com.example.skedarfppemob.data.GoogleExtras
 import com.example.skedarfppemob.features.Nearby
+import com.example.skedarfppemob.features.journal.JournalSection
+import com.example.skedarfppemob.features.journal.LogChange
+import com.example.skedarfppemob.model.PlaceLog
 import com.example.skedarfppemob.model.Band
-import com.example.skedarfppemob.model.DataSource
 import com.example.skedarfppemob.model.Place
 import com.example.skedarfppemob.model.PlaceType
 import com.example.skedarfppemob.ui.components.OpenBadge
@@ -123,7 +126,7 @@ fun PlaceCard(item: Nearby, selected: Boolean, modifier: Modifier = Modifier, on
             )
             p.rating != null -> RatingLine(p, compact = true)
             else -> Text(
-                p.amenities.take(3).joinToString(" · ").ifBlank { "Sumber: ${p.source.label}" },
+                p.amenities.take(3).joinToString(" · "),
                 color = Skena.TextMuted, style = MaterialTheme.typography.bodySmall, maxLines = 1,
             )
         }
@@ -154,12 +157,21 @@ fun PlaceDetail(
     onCompass: () -> Unit,
     onMoment: () -> Unit,
     onDelete: (() -> Unit)?,
+    log: PlaceLog? = null,
+    onLogChange: LogChange? = null,
+    google: GoogleExtras? = null,
+    onLoadGoogle: (() -> Unit)? = null,
+    /** Slot ulasan komunitas (Firebase) — diisi oleh layar pemanggil. */
+    community: (@Composable () -> Unit)? = null,
 ) {
     val p = item.place
     val ctx = LocalContext.current
     val accent = p.accentColor()
 
-    LaunchedEffect(p.id) { p.gig?.lineup?.let(onRequestBands) }
+    LaunchedEffect(p.id) {
+        p.gig?.lineup?.let(onRequestBands)
+        onLoadGoogle?.invoke()
+    }
 
     Column(
         Modifier
@@ -189,6 +201,15 @@ fun PlaceDetail(
             }
         }
 
+        // Galeri foto Google (kalau fotonya lebih dari yang tampil di hero)
+        google?.photos?.let { photos ->
+            val extra = if (p.photoUrl != null) photos.drop(1) else photos
+            if (extra.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                PhotoGallery(extra)
+            }
+        }
+
         Column(Modifier.padding(horizontal = 20.dp)) {
             Spacer(Modifier.height(16.dp))
             Text(p.gig?.title ?: p.name, color = Skena.TextPrimary, style = MaterialTheme.typography.headlineSmall)
@@ -198,7 +219,9 @@ fun PlaceDetail(
             )
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (p.type == PlaceType.COFFEE_SHOP || p.rating != null) {
+                if (p.rating == null && google?.rating != null) {
+                    GoogleRatingLine(google)
+                } else if (p.type == PlaceType.COFFEE_SHOP || p.rating != null) {
                     RatingLine(p)
                     Format.price(p.priceLevel)?.let {
                         Text("  •  $it", color = Skena.TextSecondary, style = MaterialTheme.typography.labelLarge)
@@ -207,7 +230,7 @@ fun PlaceDetail(
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                listOfNotNull(Format.distance(item.distance), Format.walkTime(item.distance)).joinToString(" • ") + " dari kamu",
+                listOfNotNull(Format.distance(item.distance), Format.walkTime(item.distance)).joinToString(" • "),
                 color = Skena.TextMuted, style = MaterialTheme.typography.bodySmall,
             )
 
@@ -229,9 +252,20 @@ fun PlaceDetail(
                 }
             }
 
-            p.description?.let {
+            (p.description ?: google?.summary)?.let {
                 Spacer(Modifier.height(16.dp))
                 Text(it, color = Skena.TextSecondary, style = MaterialTheme.typography.bodyMedium)
+            }
+
+            // Jurnal pribadi: rating, ♥, menu favorit, ulasan
+            if (onLogChange != null) {
+                Spacer(Modifier.height(18.dp))
+                JournalSection(placeId = p.id, log = log, onChange = onLogChange)
+            }
+
+            if (community != null) {
+                Spacer(Modifier.height(18.dp))
+                community()
             }
 
             // Gigs
@@ -254,25 +288,21 @@ fun PlaceDetail(
                         colors = ButtonDefaults.buttonColors(containerColor = Skena.Gigs),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Icon(Icons.Rounded.ConfirmationNumber, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Beli tiket / info acara") }
+                    ) { Icon(Icons.Rounded.ConfirmationNumber, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Tiket") }
                 }
             }
 
-            if (p.isVenueOnly) {
-                Spacer(Modifier.height(16.dp))
-                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Skena.Venue.copy(alpha = 0.12f)).padding(12.dp)) {
-                    Text(
-                        "Venue live music. Belum ada jadwal gigs yang tercatat di sini — tahan lama peta di lokasi ini untuk menambahkan gigs beserta lineup-nya.",
-                        color = Skena.TextSecondary, style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-
-            if (p.amenities.isNotEmpty()) {
+            val amenities = (p.amenities + google?.amenities.orEmpty()).distinct()
+            if (amenities.isNotEmpty()) {
                 Spacer(Modifier.height(18.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    p.amenities.forEach { SoftChip(it) }
+                    amenities.forEach { SoftChip(it) }
                 }
+            }
+
+            if (google != null && (google.reviews.isNotEmpty() || google.mapsUrl != null)) {
+                Spacer(Modifier.height(18.dp))
+                GoogleReviews(google)
             }
 
             Spacer(Modifier.height(18.dp))
@@ -281,13 +311,9 @@ fun PlaceDetail(
             p.phone?.let { phone -> InfoRow(Icons.Rounded.Call, phone, null) { ctx.dial(phone) } }
             if (p.gig == null) p.website?.let { url -> InfoRow(Icons.Rounded.Language, url.removePrefix("https://").removePrefix("http://").trimEnd('/'), null) { ctx.openUrl(url) } }
 
-            Spacer(Modifier.height(14.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Sumber data: ${p.source.label}" + if (p.source == DataSource.OSM) " (live)" else "",
-                    color = Skena.TextMuted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f),
-                )
-                if (onDelete != null) TextButton(onClick = onDelete) {
+            if (onDelete != null) {
+                Spacer(Modifier.height(14.dp))
+                TextButton(onClick = onDelete) {
                     Icon(Icons.Rounded.DeleteOutline, null, tint = Skena.Danger, modifier = Modifier.size(16.dp))
                     Text(" Hapus", color = Skena.Danger)
                 }
@@ -305,9 +331,8 @@ private fun BandRow(index: Int, band: Band, loading: Boolean) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(band.name, color = Skena.TextPrimary, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            val origin = band.origin?.let { "📍 $it" } ?: if (loading) "Mencari asal band…" else "Asal belum diketahui"
             val extra = listOfNotNull(band.genre, band.formedYear?.let { "sejak $it" }).joinToString(" • ")
-            Text(origin, color = if (band.origin != null) Skena.TextSecondary else Skena.TextMuted, style = MaterialTheme.typography.bodySmall)
+            band.origin?.let { Text("📍 $it", color = Skena.TextSecondary, style = MaterialTheme.typography.bodySmall) }
             if (extra.isNotBlank()) Text(extra, color = Skena.TextMuted, style = MaterialTheme.typography.bodySmall)
         }
         if (loading) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = Skena.TextMuted)

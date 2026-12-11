@@ -5,6 +5,12 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// Firebase opsional: plugin google-services hanya dipasang kalau file konfigurasinya sudah ada.
+// Tanpa file ini aplikasi tetap bisa di-build & jalan offline (data hanya di HP sendiri).
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 // API key opsional dibaca dari local.properties (file ini tidak di-commit).
 val localProps = Properties().apply {
     val f = rootProject.file("local.properties")
@@ -92,6 +98,11 @@ dependencies {
 
     // Coil — memuat foto cafe (Google Places) & poster acara (Ticketmaster)
     implementation("io.coil-kt:coil-compose:2.7.0")
+
+    // Firebase (paket Spark, gratis): login anonim + Firestore untuk profil, spill & ulasan bersama
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-firestore")
     
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
